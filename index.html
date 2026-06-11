@@ -448,39 +448,38 @@ function initFirebase(cfg, roomId) {
         currentRoom = roomId;
 
         const roomRef = db.ref('rooms/' + roomId);
+        let isLocalWrite = false; // flag: กันการวน loop ของ listener ตัวเอง
 
-        // Listen participants
+        // ===== PARTICIPANTS listener =====
         roomRef.child('participants').on('value', snap => {
+            if (isLocalWrite) return; // ข้ามถ้าตัวเองเป็นคนเขียน
             const data = snap.val();
-            if (data !== null) {
-                participants = data || [];
-                renderParticipants();
-                saveLocalStorage();
-            }
+            // รับข้อมูลเสมอ รวมถึง array ว่าง (เครื่องอื่น clear)
+            participants = data ? data : [];
+            renderParticipants();
+            saveLocalStorage();
         });
 
-        // Listen winners
+        // ===== WINNERS listener =====
         roomRef.child('winners').on('value', snap => {
+            if (isLocalWrite) return;
             const data = snap.val();
-            if (data !== null) {
-                winners = data || [];
-                drawRound = winners.length + 1;
-                renderWinners();
-                saveLocalStorage();
-            }
+            winners = data ? data : [];
+            drawRound = winners.length + 1;
+            renderWinners();
+            saveLocalStorage();
         });
 
-        // Listen schedules
+        // ===== SCHEDULES listener =====
         roomRef.child('schedules').on('value', snap => {
+            if (isLocalWrite) return;
             const data = snap.val();
             if (data !== null) {
                 const incoming = data || [];
-                // preserve local remainingSeconds countdown timing
                 incoming.forEach(inc => {
                     const existing = autoSchedules.find(s => s.id === inc.id);
-                    if (existing) {
-                        inc.remainingSeconds = existing.remainingSeconds;
-                    }
+                    if (existing) inc.remainingSeconds = existing.remainingSeconds;
+                    else inc.remainingSeconds = inc.intervalSeconds;
                 });
                 autoSchedules = incoming;
                 renderSchedules();
@@ -488,12 +487,8 @@ function initFirebase(cfg, roomId) {
             }
         });
 
-        // Listen drawRound
-        roomRef.child('drawRound').on('value', snap => {
-            if (snap.val() !== null) {
-                drawRound = snap.val();
-            }
-        });
+        // expose flag setter ให้ syncToFirebase ใช้
+        window._setLocalWrite = (val) => { isLocalWrite = val; };
 
         updateSyncStatus(true, 'เชื่อมต่อแล้ว', roomId);
         showAlert('เชื่อมต่อสำเร็จ', `ซิงค์กับ Room: "${roomId}" เรียบร้อย ข้อมูลจะอัปเดตแบบ real-time ทุกเครื่อง`, '🔗');
@@ -507,17 +502,26 @@ function initFirebase(cfg, roomId) {
 
 function syncToFirebase() {
     if (!db || !currentRoom) return;
+    // set flag กัน listener ของตัวเองทำงานซ้ำ
+    if (window._setLocalWrite) window._setLocalWrite(true);
     const roomRef = db.ref('rooms/' + currentRoom);
-    roomRef.child('participants').set(participants);
-    roomRef.child('winners').set(winners);
-    roomRef.child('drawRound').set(drawRound);
-    // save schedules without remainingSeconds (timer local only)
-    const schedulesForSync = autoSchedules.map(s => ({
-        id: s.id, prize: s.prize, intervalSeconds: s.intervalSeconds,
-        winnerCount: s.winnerCount, paused: s.paused,
-        remainingSeconds: s.intervalSeconds // reset on other devices
-    }));
-    roomRef.child('schedules').set(schedulesForSync);
+    const writes = [
+        roomRef.child('participants').set(participants),
+        roomRef.child('winners').set(winners),
+        roomRef.child('drawRound').set(drawRound),
+        roomRef.child('schedules').set(autoSchedules.map(s => ({
+            id: s.id, prize: s.prize, intervalSeconds: s.intervalSeconds,
+            winnerCount: s.winnerCount, paused: s.paused,
+            remainingSeconds: s.intervalSeconds
+        })))
+    ];
+    // คืน flag หลัง write เสร็จ (หรืออย่างน้อย 500ms)
+    Promise.all(writes).then(() => {
+        if (window._setLocalWrite) window._setLocalWrite(false);
+    }).catch(() => {
+        if (window._setLocalWrite) window._setLocalWrite(false);
+    });
+    setTimeout(() => { if (window._setLocalWrite) window._setLocalWrite(false); }, 500);
 }
 
 function updateSyncStatus(connected, text, room) {
@@ -1022,14 +1026,15 @@ window.onload = function() {
             loadFromLocalStorage();
             updateSyncStatus(false, 'ออฟไลน์', '-');
         } else {
-            // Show setup modal (first time)
+            // Show setup modal (first time) — ไม่ load local ก่อน รอ Firebase
         }
     } else {
-        // Auto-reconnect
+        // Auto-reconnect: ไม่ loadLocalStorage ก่อน เพื่อให้ Firebase listener เป็น source of truth
         document.getElementById('firebaseSetupModal').classList.add('hidden');
-        loadFromLocalStorage(); // load immediately from local while firebase connects
         document.getElementById('fbConfigInput').value = JSON.stringify(savedCfg, null, 2);
         document.getElementById('roomIdInput').value = savedRoom;
+        // แสดง local สำรองก่อน 1 วิ ถ้า Firebase ยังไม่ตอบ
+        loadFromLocalStorage();
         initFirebase(savedCfg, savedRoom);
     }
 
