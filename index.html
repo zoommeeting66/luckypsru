@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบสุ่มจับรางวัลอัจฉริยะ - Lucky Draw Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Prompt', sans-serif; background: radial-gradient(circle at center, #0a1f0e 0%, #030d05 100%); min-height: 100vh; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #061209; }
+        ::-webkit-scrollbar-thumb { background: #14532d; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #166534; }
+        .glass-panel { background: rgba(5, 25, 10, 0.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+        .neon-glow { text-shadow: 0 0 10px rgba(212,175,55,0.8), 0 0 20px rgba(212,175,55,0.4); }
+        .neon-border { box-shadow: 0 0 15px rgba(212,175,55,0.35); }
+        .sync-pulse { animation: sync-blink 1.5s ease-in-out infinite; }
+        @keyframes sync-blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .room-badge { background: linear-gradient(135deg, #052e16, #14532d); border: 1px solid #166534; }
+    </style>
+</head>
+<body class="text-gray-100 flex flex-col justify-between overflow-x-hidden pb-10">
+
+<!-- Firebase Config Modal (แสดงครั้งแรก) -->
+<div id="firebaseSetupModal" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+    <div class="max-w-lg w-full glass-panel border border-emerald-600/40 rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div class="text-center">
+            <div class="text-4xl mb-2">🔗</div>
+            <h2 class="text-xl font-bold text-emerald-300">ตั้งค่าการซิงค์หลายเครื่อง</h2>
+            <p class="text-xs text-gray-400 mt-1">เชื่อมต่อ Firebase Realtime Database เพื่อควบคุมพร้อมกันหลายเครื่อง</p>
+        </div>
+
+        <div class="bg-green-950/50 border border-green-800/50 rounded-xl p-4 space-y-3 text-xs text-gray-300">
+            <p class="font-bold text-amber-300">📋 วิธีรับ Firebase Config (ฟรี):</p>
+            <ol class="space-y-1 list-decimal list-inside text-gray-400">
+                <li>ไปที่ <span class="text-blue-400 underline cursor-pointer" onclick="openLink('https://console.firebase.google.com')">console.firebase.google.com</span></li>
+                <li>สร้าง Project → เพิ่ม Web App</li>
+                <li>ไปที่ Realtime Database → สร้าง database (ตั้ง rules: public read/write)</li>
+                <li>คัดลอก config มาวางด้านล่าง</li>
+            </ol>
+        </div>
+
+        <div class="space-y-2">
+            <label class="text-xs text-gray-400">Firebase Config JSON (วาง object จาก SDK snippet)</label>
+            <textarea id="fbConfigInput" rows="6" class="w-full bg-green-950/80 border border-green-800 rounded-lg p-3 text-xs text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono" placeholder='{
+  "apiKey": "AIza...",
+  "authDomain": "myapp.firebaseapp.com",
+  "databaseURL": "https://myapp-default-rtdb.firebaseio.com",
+  "projectId": "myapp"
+}'></textarea>
+        </div>
+
+        <div class="space-y-2">
+            <label class="text-xs text-gray-400">Room ID (ใช้ชื่อเดียวกันทุกเครื่องเพื่อ sync)</label>
+            <input type="text" id="roomIdInput" value="psru-lucky-draw" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="เช่น event2026, psru-room1">
+        </div>
+
+        <div class="flex gap-3">
+            <button onclick="connectFirebase()" class="flex-1 bg-emerald-700 hover:bg-emerald-600 py-2.5 rounded-xl text-sm font-bold transition-all">
+                🔌 เชื่อมต่อ Firebase
+            </button>
+            <button onclick="skipFirebase()" class="flex-1 bg-green-900/60 hover:bg-green-800/60 border border-green-700 py-2.5 rounded-xl text-sm font-medium transition-all text-gray-300">
+                📴 ใช้แบบออฟไลน์
+            </button>
+        </div>
+        <p class="text-center text-xs text-gray-500">ข้อมูลจะถูกบันทึก LocalStorage ในทุกกรณี (รีเฟรชไม่หาย)</p>
+    </div>
+</div>
+
+<!-- Header -->
+<header class="w-full py-6 px-6 glass-panel border-b border-green-900/40 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-3">
+            <div class="bg-gradient-to-tr from-green-700 to-green-900 p-2.5 rounded-xl shadow-lg shadow-green-900/40">
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5a2 2 0 10-2 2h2zm0 0h4l-3 3h1a3 3 0 013 3v1H7v-1a3 3 0 013-3h1l-3-3h4z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-wider bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-200 bg-clip-text text-transparent">LUCKY DRAW PRO</h1>
+                <p class="text-xs text-emerald-400/80">ระบบสุ่มจับรางวัลอัจฉริยะ — Multi-Device Sync Edition — Dark Ceremony</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap justify-end">
+            <!-- Sync Status Badge -->
+            <div id="syncStatusBadge" class="room-badge flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer hover:opacity-80 transition-all" onclick="showSyncPanel()" title="คลิกเพื่อตั้งค่าการซิงค์">
+                <span id="syncDot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+                <span id="syncStatusText">ออฟไลน์</span>
+                <span class="text-gray-500">|</span>
+                <span id="syncRoomText" class="text-gray-400">-</span>
+            </div>
+            <button id="soundToggle" onclick="toggleSound()" class="flex items-center gap-2 bg-green-950/60 hover:bg-green-900 border border-green-700/50 px-4 py-2 rounded-lg transition-all text-sm font-medium">
+                <span id="soundIcon">🔊</span>
+                <span id="soundText">เปิดเสียงเอฟเฟกต์</span>
+            </button>
+            <div class="text-right hidden md:block">
+                <p class="text-xs text-gray-400">เวอร์ชัน 5.0 (Sync + Persistent)</p>
+                <p class="text-xs text-amber-400 font-semibold" id="onlineStatus">● รีเฟรชไม่หาย + หลายเครื่อง</p>
+            </div>
+        </div>
+    </div>
+</header>
+
+<!-- Main Container -->
+<main class="max-w-7xl w-full mx-auto px-4 sm:px-6 mt-8 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+    <!-- Left Column -->
+    <div class="lg:col-span-5 flex flex-col gap-6">
+
+        <!-- Upload Panel -->
+        <div class="glass-panel p-6 rounded-2xl relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-2 h-full bg-amber-500"></div>
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2 text-yellow-400"><span>📥</span> นำเข้าข้อมูลผู้มีสิทธิ์</h2>
+            <div id="dropzone" class="border-2 border-dashed border-green-700/40 hover:border-amber-500/60 rounded-xl p-6 text-center cursor-pointer bg-green-950/20 hover:bg-green-950/40 transition-all mb-4">
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden">
+                <div class="space-y-3">
+                    <div class="text-4xl">📊</div>
+                    <p class="font-medium text-gray-200">อัปโหลดไฟล์ Excel (.xlsx) หรือ CSV</p>
+                    <p class="text-xs text-gray-400">ลากและวางไฟล์ลงที่นี่ หรือคลิกเพื่อเลือกไฟล์</p>
+                    <div class="inline-block bg-green-900/50 text-green-300 text-xs px-3 py-1.5 rounded-full border border-green-800">* คอลัมน์แรกในไฟล์จะถือเป็นรายชื่อสุ่ม</div>
+                </div>
+            </div>
+            <details class="group bg-green-950/30 border border-green-900/60 rounded-xl overflow-hidden">
+                <summary class="list-none flex justify-between items-center p-4 cursor-pointer hover:bg-green-900/20 font-medium text-sm text-green-300">
+                    <span>✍️ หรือกรอกรายชื่อเองโดยตรง (Copy-Paste)</span>
+                    <span class="transition-transform duration-300 group-open:rotate-180">▼</span>
+                </summary>
+                <div class="p-4 pt-0 border-t border-green-900/20 space-y-3">
+                    <textarea id="manualInput" rows="5" class="w-full bg-green-950/80 border border-green-800 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 text-gray-100 placeholder-green-700" placeholder="ใส่รายชื่อ 1 รายชื่อต่อ 1 บรรทัด"></textarea>
+                    <button onclick="importManualData()" class="w-full bg-green-700 hover:bg-green-600 py-2.5 rounded-lg text-sm font-semibold transition-all">เพิ่มรายชื่อเข้าสู่ระบบ</button>
+                </div>
+            </details>
+            <div class="mt-4 flex gap-3 justify-between items-center text-xs">
+                <button onclick="downloadTemplate()" class="text-emerald-400 hover:text-green-300 underline font-medium">📥 ดาวน์โหลดไฟล์ตัวอย่าง Excel</button>
+                <button onclick="clearAllData()" class="text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 px-2.5 py-1.5 rounded-md transition-all font-medium">🗑️ ล้างข้อมูลทั้งหมด</button>
+            </div>
+        </div>
+
+        <!-- Settings Panel -->
+        <div class="glass-panel p-6 rounded-2xl relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-2 h-full bg-emerald-600"></div>
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold flex items-center gap-2 text-emerald-400"><span>⚙️</span> จัดการแผนจับรางวัล</h2>
+                <button onclick="loadDefaultPresets()" class="bg-indigo-950 border border-indigo-700 hover:bg-indigo-900/50 text-[11px] text-emerald-300 px-3 py-1.5 rounded-lg transition-all font-bold">🌟 โหลดชุดตัวอย่าง</button>
+            </div>
+            <div class="space-y-4">
+                <div class="bg-green-950/40 border border-green-900/60 p-4 rounded-xl space-y-3">
+                    <h3 class="text-xs font-bold text-emerald-300 uppercase tracking-widest">📝 สร้างคิวสุ่มใหม่</h3>
+                    <div>
+                        <label class="block text-[11px] text-gray-400 mb-1">ของรางวัล</label>
+                        <input type="text" id="newSchedulePrize" placeholder="เช่น เงินรางวัล 500 บาท" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-1.5 text-xs text-gray-100 focus:outline-none">
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-[11px] text-gray-400 mb-1">สุ่มทุก (นาที)</label>
+                            <input type="number" id="newScheduleMin" value="5" min="0" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-1.5 text-xs text-gray-100 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-gray-400 mb-1">สุ่มทุก (วินาที)</label>
+                            <input type="number" id="newScheduleSec" value="0" min="0" max="59" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-1.5 text-xs text-gray-100 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-gray-400 mb-1">จำนวนคนชนะ</label>
+                            <select id="newScheduleCount" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-2 py-1.5 text-xs text-gray-100 focus:outline-none">
+                                <option value="1">1 คน</option>
+                                <option value="2">2 คน</option>
+                                <option value="3">3 คน</option>
+                                <option value="4">4 คน</option>
+                                <option value="5" selected>5 คน</option>
+                                <option value="10">10 คน</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button onclick="addNewSchedule()" class="w-full bg-emerald-700 hover:bg-emerald-600 py-2 rounded-lg text-xs font-bold transition-all">➕ เพิ่มเข้าตารางการสุ่มอัตโนมัติ</button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">กฎการสุ่มคนซ้ำ</label>
+                        <select id="removeOnWin" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none">
+                            <option value="true" selected>สุ่มแล้วคัดออก (ไม่ซ้ำ)</option>
+                            <option value="false">สุ่มแล้วคงชื่อไว้ (สุ่มซ้ำได้)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">เวลาโชว์ผู้ชนะแบบออโต้</label>
+                        <select id="modalAutoCloseTime" class="w-full bg-green-950/80 border border-green-800 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none">
+                            <option value="5" selected>5 วินาที</option>
+                            <option value="10">10 วินาที</option>
+                            <option value="15">15 วินาที</option>
+                            <option value="30">30 วินาที</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Participants Table -->
+        <div class="glass-panel p-6 rounded-2xl flex-grow flex flex-col max-h-[350px]">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold flex items-center gap-2 text-green-300">
+                    <span>👥</span> ผู้มีสิทธิ์ในระบบ
+                    <span id="participantBadge" class="bg-green-800 text-green-100 text-xs px-2.5 py-0.5 rounded-full ml-1 font-semibold">0 คน</span>
+                </h2>
+                <span class="text-xs text-gray-400" id="listStatus">ยังไม่มีรายชื่อ</span>
+            </div>
+            <div class="overflow-y-auto flex-grow rounded-lg border border-green-900/50 bg-green-950/20">
+                <table class="w-full text-left text-sm text-gray-300">
+                    <thead class="bg-green-950 text-xs uppercase tracking-wider text-green-300 sticky top-0">
+                        <tr>
+                            <th class="px-4 py-2 w-16 text-center">ลำดับ</th>
+                            <th class="px-4 py-2">ชื่อ - นามสกุล / รหัส</th>
+                            <th class="px-4 py-2 w-16 text-center">ลบ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="participantList">
+                        <tr><td colspan="3" class="px-4 py-8 text-center text-gray-500 italic">กรุณาอัปโหลดไฟล์หรือกรอกข้อมูลด้านบน</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+        <!-- Drawing Board -->
+        <div class="glass-panel p-8 rounded-3xl border-2 border-green-700/30 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[420px]">
+            <div class="absolute -top-24 -right-24 w-48 h-48 bg-green-500/10 blur-3xl rounded-full"></div>
+            <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-amber-500/10 blur-3xl rounded-full"></div>
+            <div class="text-center space-y-3">
+                <div class="inline-block bg-pink-500/10 border border-pink-500/30 text-amber-400 text-xs px-4 py-1.5 rounded-full font-bold uppercase tracking-widest">
+                    🎯 กำลังจับรางวัล: <span id="boardPrizeName">กรุณากดสุ่มด้านล่าง หรือรอระบบคิวงาน</span>
+                </div>
+                <div id="queueStatusBadge" class="hidden justify-center items-center gap-2 text-xs text-amber-300 font-bold bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full w-fit mx-auto animate-pulse">
+                    <span>⌛ แถวคิวรอสุ่มอัตโนมัติคงเหลือ:</span>
+                    <span id="queueLengthText" class="font-mono text-yellow-300 font-black">0</span>
+                </div>
+            </div>
+            <div class="my-6 flex justify-center items-center">
+                <div class="w-full max-w-lg bg-black/50 rounded-2xl border border-yellow-600/40 h-40 overflow-hidden flex flex-col justify-center items-center relative shadow-inner neon-border">
+                    <div class="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black to-transparent pointer-events-none z-10"></div>
+                    <div class="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black to-transparent pointer-events-none z-10"></div>
+                    <div id="drawDisplay" class="text-3xl sm:text-4xl font-extrabold tracking-wide text-center text-amber-300 select-none neon-glow transition-all duration-100 flex flex-col items-center justify-center">✨ ระบบพร้อมทำงาน!</div>
+                </div>
+            </div>
+            <div class="text-center space-y-3">
+                <div class="flex gap-2 max-w-md mx-auto">
+                    <input type="text" id="manualPrizeInput" value="รางวัลทั่วไป" class="flex-grow bg-green-950/80 border border-green-800 rounded-xl px-4 py-2.5 text-xs text-gray-100 focus:outline-none">
+                    <select id="manualWinnerCount" class="bg-green-950/80 border border-green-800 rounded-xl px-3 py-2 text-xs text-gray-100 focus:outline-none">
+                        <option value="1" selected>1 คน</option>
+                        <option value="2">2 คน</option>
+                        <option value="3">3 คน</option>
+                        <option value="5">5 คน</option>
+                    </select>
+                    <button onclick="startManualDraw()" class="bg-green-800 hover:bg-green-700 px-4 py-2 rounded-xl text-xs font-bold transition-all">สุ่มด่วนมือ</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Schedules -->
+        <div class="glass-panel p-6 rounded-2xl flex flex-col max-h-[250px]">
+            <h3 class="text-sm font-bold text-emerald-400 flex items-center justify-between mb-3">
+                <span>⏱️ ตารางแผนงานสุ่มทำงานอยู่</span>
+                <span id="activeSchedulesCount" class="text-xs bg-indigo-950 text-emerald-300 border border-indigo-800 px-2 py-0.5 rounded-full font-mono">0 แผนงาน</span>
+            </h3>
+            <div class="overflow-y-auto flex-grow rounded-lg border border-green-900/50 bg-green-950/10">
+                <table class="w-full text-left text-xs text-gray-300">
+                    <thead class="bg-green-950 text-[10px] uppercase tracking-wider text-emerald-300 sticky top-0">
+                        <tr>
+                            <th class="px-4 py-2">ของรางวัล</th>
+                            <th class="px-4 py-2 text-center w-24">สุ่มทุกๆ</th>
+                            <th class="px-4 py-2 text-center w-20">จำนวนคน</th>
+                            <th class="px-4 py-2 text-center w-28">นับถอยหลัง</th>
+                            <th class="px-4 py-2 text-center w-24">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="schedulesListBody">
+                        <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500 italic">ไม่มีแผนงานรันอัตโนมัติ</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- History Panel -->
+        <div class="glass-panel p-6 rounded-2xl flex-grow flex flex-col max-h-[300px]">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                <h2 class="text-base font-bold flex items-center gap-2 text-yellow-300">
+                    <span>🏆</span> บอร์ดประวัติผู้โชคดี
+                    <span id="winnerBadge" class="bg-yellow-500/15 text-yellow-300 text-xs px-2.5 py-0.5 rounded-full font-semibold">0 คน</span>
+                </h2>
+                <div class="flex gap-2 w-full sm:w-auto">
+                    <button onclick="exportWinners()" class="flex-grow sm:flex-grow-0 bg-amber-600 hover:bg-amber-500 border border-amber-500/30 text-white text-xs px-3.5 py-2 rounded-lg transition-all font-semibold">📊 ส่งออก Excel</button>
+                    <button onclick="clearWinners()" class="bg-red-950/40 hover:bg-red-900/50 border border-red-800/30 text-red-300 text-xs px-3 py-2 rounded-lg transition-all font-semibold">ล้างประวัติ</button>
+                </div>
+            </div>
+            <div class="overflow-y-auto flex-grow rounded-lg border border-green-900/50 bg-green-950/20">
+                <table class="w-full text-left text-sm text-gray-300">
+                    <thead class="bg-green-950 text-xs uppercase tracking-wider text-yellow-300 sticky top-0">
+                        <tr>
+                            <th class="px-4 py-2 w-20 text-center">รอบที่</th>
+                            <th class="px-4 py-2">ของรางวัล</th>
+                            <th class="px-4 py-2">ชื่อผู้โชคดี</th>
+                            <th class="px-4 py-2 w-28 text-center">วันเวลา</th>
+                        </tr>
+                    </thead>
+                    <tbody id="winnerList">
+                        <tr><td colspan="4" class="px-4 py-12 text-center text-gray-500 italic">ยังไม่มีใครถูกสุ่มได้รับรางวัล</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</main>
+
+<!-- Winner Modal -->
+<div id="winnerModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md hidden opacity-0 transition-opacity duration-300">
+    <div class="relative max-w-xl w-full glass-panel border-2 border-yellow-500/60 rounded-3xl p-8 text-center shadow-2xl transform scale-95 transition-transform duration-300" id="winnerModalContent">
+        <div class="absolute -top-12 inset-x-0 flex justify-center"><div class="text-6xl animate-bounce">👑</div></div>
+        <button onclick="closeWinnerModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white bg-green-950/60 p-2 rounded-full border border-green-800 transition-all">✕</button>
+        <div class="mt-4 space-y-6">
+            <div>
+                <h3 class="text-xl font-bold text-amber-400 uppercase tracking-widest">ขอแสดงความยินดีด้วย!</h3>
+                <p class="text-sm text-gray-300 mt-1">ได้รับรางวัล: <span id="modalPrizeName" class="text-yellow-300 font-bold underline"></span></p>
+            </div>
+            <div class="py-6 px-4 bg-gradient-to-r from-green-950/60 via-emerald-950/20 to-green-950/60 rounded-2xl border border-emerald-700/40">
+                <p class="text-xs text-green-300 uppercase tracking-wider mb-2">ผู้โชคดีคว้ารางวัลใหญ่ได้แก่</p>
+                <div id="modalWinnerName" class="text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-300 to-yellow-500 max-h-48 overflow-y-auto">-</div>
+            </div>
+            <div id="modalAutoCloseText" class="text-xs text-green-300 font-medium hidden animate-pulse">
+                ⏱️ หน้าต่างนี้จะปิดเองภายใน <span id="modalCloseSec" class="font-bold text-yellow-400 text-sm">5</span> วินาที...
+            </div>
+            <button onclick="closeWinnerModal()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-green-950 font-extrabold py-3 rounded-xl transition-all shadow-lg">ตกลง (เริ่มคิวถัดไป)</button>
+        </div>
+    </div>
+</div>
+
+<!-- Alert Modal -->
+<div id="alertModal" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 hidden opacity-0 transition-opacity duration-200">
+    <div class="max-w-md w-full glass-panel border border-emerald-700/40 rounded-2xl p-6 text-center shadow-2xl">
+        <div id="alertIcon" class="text-4xl mb-3">⚠️</div>
+        <h4 id="alertTitle" class="text-lg font-bold text-green-300 mb-2">ข้อความระบบ</h4>
+        <p id="alertText" class="text-sm text-gray-300 mb-6">รายละเอียด</p>
+        <button onclick="closeAlertModal()" class="bg-emerald-700 hover:bg-emerald-600 px-6 py-2 rounded-lg text-sm font-semibold text-white">ตกลง</button>
+    </div>
+</div>
+
+<!-- Sync Panel Modal -->
+<div id="syncPanel" class="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 hidden opacity-0 transition-opacity duration-200">
+    <div class="max-w-md w-full glass-panel border border-emerald-600/40 rounded-2xl p-6 space-y-4">
+        <h3 class="text-lg font-bold text-emerald-300 flex items-center gap-2">🔗 การตั้งค่าซิงค์</h3>
+        <div id="syncPanelContent"></div>
+        <button onclick="closeSyncPanel()" class="w-full bg-green-800 hover:bg-green-700 py-2 rounded-lg text-sm font-medium">ปิด</button>
+    </div>
+</div>
+
+<footer class="max-w-7xl w-full mx-auto px-6 mt-10 text-center text-xs text-gray-500">
+    <p>© 2026 LUCKY DRAW PRO v5.0 — Persistent + Multi-Device Sync Edition — Dark Ceremony</p>
+</footer>
+
+<script>
+// ===== STATE =====
+let participants = [];
+let winners = [];
+let isDrawing = false;
+let drawRound = 1;
+let soundEnabled = true;
+let autoSchedules = [];
+let drawQueue = [];
+let masterInterval = null;
+let modalCountdownInterval = null;
+
+// ===== FIREBASE + SYNC =====
+let db = null;
+let currentRoom = null;
+let isSyncing = false;
+const LS_KEY = 'luckydrawpro_v5';
+
+function getSavedConfig() {
+    try { return JSON.parse(localStorage.getItem('luckydrawpro_fbconfig') || 'null'); } catch(e) { return null; }
+}
+function getSavedRoom() {
+    return localStorage.getItem('luckydrawpro_room') || 'psru-lucky-draw';
+}
+
+function connectFirebase() {
+    const raw = document.getElementById('fbConfigInput').value.trim();
+    const roomId = document.getElementById('roomIdInput').value.trim() || 'psru-lucky-draw';
+    let cfg;
+    try {
+        cfg = JSON.parse(raw);
+        if (!cfg.apiKey || !cfg.databaseURL) throw new Error('missing fields');
+    } catch(e) {
+        showAlert('Config ไม่ถูกต้อง', 'กรุณาวาง JSON config ให้ครบถ้วน ต้องมี apiKey และ databaseURL', '❌');
+        return;
+    }
+    localStorage.setItem('luckydrawpro_fbconfig', JSON.stringify(cfg));
+    localStorage.setItem('luckydrawpro_room', roomId);
+    document.getElementById('firebaseSetupModal').classList.add('hidden');
+    initFirebase(cfg, roomId);
+}
+
+function skipFirebase() {
+    localStorage.setItem('luckydrawpro_room', 'offline');
+    document.getElementById('firebaseSetupModal').classList.add('hidden');
+    loadFromLocalStorage();
+    updateSyncStatus(false, 'ออฟไลน์', '-');
+}
+
+function initFirebase(cfg, roomId) {
+    try {
+        if (firebase.apps.length === 0) {
+            firebase.initializeApp(cfg);
+        }
+        db = firebase.database();
+        currentRoom = roomId;
+
+        const roomRef = db.ref('rooms/' + roomId);
+
+        // Listen participants
+        roomRef.child('participants').on('value', snap => {
+            const data = snap.val();
+            if (data !== null) {
+                participants = data || [];
+                renderParticipants();
+                saveLocalStorage();
+            }
+        });
+
+        // Listen winners
+        roomRef.child('winners').on('value', snap => {
+            const data = snap.val();
+            if (data !== null) {
+                winners = data || [];
+                drawRound = winners.length + 1;
+                renderWinners();
+                saveLocalStorage();
+            }
+        });
+
+        // Listen schedules
+        roomRef.child('schedules').on('value', snap => {
+            const data = snap.val();
+            if (data !== null) {
+                const incoming = data || [];
+                // preserve local remainingSeconds countdown timing
+                incoming.forEach(inc => {
+                    const existing = autoSchedules.find(s => s.id === inc.id);
+                    if (existing) {
+                        inc.remainingSeconds = existing.remainingSeconds;
+                    }
+                });
+                autoSchedules = incoming;
+                renderSchedules();
+                if (autoSchedules.length > 0) initMasterTimer();
+            }
+        });
+
+        // Listen drawRound
+        roomRef.child('drawRound').on('value', snap => {
+            if (snap.val() !== null) {
+                drawRound = snap.val();
+            }
+        });
+
+        updateSyncStatus(true, 'เชื่อมต่อแล้ว', roomId);
+        showAlert('เชื่อมต่อสำเร็จ', `ซิงค์กับ Room: "${roomId}" เรียบร้อย ข้อมูลจะอัปเดตแบบ real-time ทุกเครื่อง`, '🔗');
+
+    } catch(e) {
+        updateSyncStatus(false, 'เชื่อมต่อล้มเหลว', '-');
+        showAlert('Firebase Error', e.message, '❌');
+        loadFromLocalStorage();
+    }
+}
+
+function syncToFirebase() {
+    if (!db || !currentRoom) return;
+    const roomRef = db.ref('rooms/' + currentRoom);
+    roomRef.child('participants').set(participants);
+    roomRef.child('winners').set(winners);
+    roomRef.child('drawRound').set(drawRound);
+    // save schedules without remainingSeconds (timer local only)
+    const schedulesForSync = autoSchedules.map(s => ({
+        id: s.id, prize: s.prize, intervalSeconds: s.intervalSeconds,
+        winnerCount: s.winnerCount, paused: s.paused,
+        remainingSeconds: s.intervalSeconds // reset on other devices
+    }));
+    roomRef.child('schedules').set(schedulesForSync);
+}
+
+function updateSyncStatus(connected, text, room) {
+    const dot = document.getElementById('syncDot');
+    const statusText = document.getElementById('syncStatusText');
+    const roomText = document.getElementById('syncRoomText');
+    dot.className = 'w-2 h-2 rounded-full ' + (connected ? 'bg-emerald-400 sync-pulse' : 'bg-gray-500');
+    statusText.textContent = text;
+    roomText.textContent = room;
+}
+
+function showSyncPanel() {
+    const panel = document.getElementById('syncPanel');
+    const content = document.getElementById('syncPanelContent');
+    const cfg = getSavedConfig();
+    const room = getSavedRoom();
+    if (db) {
+        content.innerHTML = `
+            <div class="space-y-3 text-sm">
+                <div class="bg-emerald-950/40 border border-emerald-800/40 rounded-xl p-3 flex items-center gap-3">
+                    <span class="text-2xl">✅</span>
+                    <div>
+                        <p class="text-emerald-300 font-bold">เชื่อมต่อสำเร็จ</p>
+                        <p class="text-xs text-gray-400">Room: <span class="text-white font-mono">${currentRoom}</span></p>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400">เครื่องอื่นที่ใช้ Room ID เดียวกันจะซิงค์ข้อมูลอัตโนมัติ</p>
+                <button onclick="disconnectFirebase()" class="w-full bg-red-950/50 border border-red-800 text-red-300 py-2 rounded-lg text-xs font-medium">🔌 ตัดการเชื่อมต่อ</button>
+            </div>`;
+    } else {
+        content.innerHTML = `
+            <div class="space-y-3">
+                <p class="text-sm text-gray-300">ยังไม่ได้เชื่อมต่อ Firebase</p>
+                <button onclick="closeSyncPanel(); setTimeout(()=>{ document.getElementById('firebaseSetupModal').classList.remove('hidden'); }, 200);" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2 rounded-lg text-sm font-medium">🔗 ตั้งค่าการเชื่อมต่อ</button>
+            </div>`;
+    }
+    panel.classList.remove('hidden');
+    setTimeout(() => panel.classList.add('opacity-100'), 10);
+}
+
+function closeSyncPanel() {
+    const panel = document.getElementById('syncPanel');
+    panel.classList.remove('opacity-100');
+    setTimeout(() => panel.classList.add('hidden'), 200);
+}
+
+function disconnectFirebase() {
+    if (db) {
+        db.ref('rooms/' + currentRoom).off();
+        db = null;
+        currentRoom = null;
+    }
+    localStorage.removeItem('luckydrawpro_fbconfig');
+    localStorage.removeItem('luckydrawpro_room');
+    updateSyncStatus(false, 'ออฟไลน์', '-');
+    closeSyncPanel();
+    showAlert('ตัดการเชื่อมต่อแล้ว', 'ระบบจะใช้ LocalStorage แทน ข้อมูลยังคงอยู่', '📴');
+}
+
+// ===== LOCAL STORAGE =====
+function saveLocalStorage() {
+    try {
+        const data = { participants, winners, drawRound, autoSchedules: autoSchedules.map(s => ({...s})) };
+        localStorage.setItem(LS_KEY, JSON.stringify(data));
+    } catch(e) {}
+}
+
+function loadFromLocalStorage() {
+    try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        participants = data.participants || [];
+        winners = data.winners || [];
+        drawRound = data.drawRound || 1;
+        autoSchedules = (data.autoSchedules || []).map(s => ({...s, remainingSeconds: s.remainingSeconds || s.intervalSeconds}));
+        renderParticipants();
+        renderWinners();
+        renderSchedules();
+        if (autoSchedules.length > 0) initMasterTimer();
+    } catch(e) {}
+}
+
+function saveAndSync() {
+    saveLocalStorage();
+    if (db && currentRoom) syncToFirebase();
+}
+
+// ===== AUDIO =====
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type) {
+    if (!soundEnabled) return;
+    try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (type === 'tick') {
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.08);
+        } else if (type === 'tension') {
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(60, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(120, audioCtx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'win') {
+            [[261.63,0,.4,.15],[329.63,.1,.4,.15],[392,.2,.4,.15],[523.25,.3,.8,.2]].forEach(([freq,delay,dur,vol]) => {
+                const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + delay + dur);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + dur);
+            });
+        }
+    } catch(e) {}
+}
+
+function toggleSound() {
+    soundEnabled = !soundEnabled;
+    document.getElementById('soundIcon').innerText = soundEnabled ? '🔊' : '🔇';
+    document.getElementById('soundText').innerText = soundEnabled ? 'เปิดเสียงเอฟเฟกต์' : 'ปิดเสียงเอฟเฟกต์';
+}
+
+// ===== ALERT =====
+function showAlert(title, message, icon='⚠️') {
+    document.getElementById('alertTitle').innerText = title;
+    document.getElementById('alertText').innerText = message;
+    document.getElementById('alertIcon').innerText = icon;
+    const m = document.getElementById('alertModal');
+    m.classList.remove('hidden');
+    setTimeout(() => m.classList.add('opacity-100'), 10);
+}
+function closeAlertModal() {
+    const m = document.getElementById('alertModal');
+    m.classList.remove('opacity-100');
+    setTimeout(() => m.classList.add('hidden'), 200);
+}
+
+// ===== SCHEDULE ENGINE =====
+function initMasterTimer() {
+    if (masterInterval) return;
+    masterInterval = setInterval(() => {
+        let updated = false;
+        autoSchedules.forEach(schedule => {
+            if (schedule.paused) return;
+            schedule.remainingSeconds--;
+            updated = true;
+            if (schedule.remainingSeconds <= 0) {
+                schedule.remainingSeconds = schedule.intervalSeconds;
+                drawQueue.push({ prize: schedule.prize, count: schedule.winnerCount });
+                updateQueueBadge();
+            }
+        });
+        if (updated) renderSchedules();
+        processDrawQueue();
+    }, 1000);
+}
+
+function addNewSchedule() {
+    const prize = document.getElementById('newSchedulePrize').value.trim();
+    const min = parseInt(document.getElementById('newScheduleMin').value) || 0;
+    const sec = parseInt(document.getElementById('newScheduleSec').value) || 0;
+    const count = parseInt(document.getElementById('newScheduleCount').value) || 1;
+    if (!prize) { showAlert('ข้อมูลไม่ครบ', 'กรุณาระบุชื่อของรางวัล', '✏️'); return; }
+    const totalSeconds = (min * 60) + sec;
+    if (totalSeconds <= 0) { showAlert('เวลาไม่ถูกต้อง', 'กรุณาระบุเวลามากกว่า 0 วินาที', '⏱️'); return; }
+    autoSchedules.push({ id: Date.now() + Math.random().toString(36).substr(2,5), prize, intervalSeconds: totalSeconds, remainingSeconds: totalSeconds, winnerCount: count, paused: false });
+    document.getElementById('newSchedulePrize').value = '';
+    renderSchedules();
+    initMasterTimer();
+    saveAndSync();
+    showAlert('เพิ่มแผนสำเร็จ', `เพิ่มคิว "${prize}" สุ่มทุกๆ ${formatIntervalTime(totalSeconds)} ${count} คน`, '🎉');
+}
+
+function loadDefaultPresets() {
+    autoSchedules = [
+        { id:'p1', prize:'คูปองเงินสด 500 บาท', intervalSeconds:300, remainingSeconds:300, winnerCount:5, paused:false },
+        { id:'p2', prize:'รางวัลทองคำมูลค่า 1,000 บาท', intervalSeconds:900, remainingSeconds:900, winnerCount:1, paused:false },
+        { id:'p3', prize:'รางวัลใหญ่มูลค่าสูง 5,000 บาท', intervalSeconds:1800, remainingSeconds:1800, winnerCount:1, paused:false }
+    ];
+    renderSchedules();
+    initMasterTimer();
+    saveAndSync();
+    showAlert('ติดตั้งชุดตัวอย่างสำเร็จ', 'ระบบพร้อมสุ่มอัตโนมัติ 3 รางวัล', '🚀');
+}
+
+function renderSchedules() {
+    const tbody = document.getElementById('schedulesListBody');
+    document.getElementById('activeSchedulesCount').innerText = autoSchedules.length + ' แผนงาน';
+    if (autoSchedules.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-500 italic">ไม่มีแผนงานรันอัตโนมัติ</td></tr>';
+        return;
+    }
+    tbody.innerHTML = autoSchedules.map(s => `
+        <tr class="border-b border-green-900/30 hover:bg-green-900/20">
+            <td class="px-4 py-3 font-semibold text-gray-100">${escapeHTML(s.prize)}</td>
+            <td class="px-4 py-3 text-center text-green-300 font-mono">${formatIntervalTime(s.intervalSeconds)}</td>
+            <td class="px-4 py-3 text-center text-yellow-400 font-bold">${s.winnerCount} คน</td>
+            <td class="px-4 py-3 text-center font-bold font-mono text-sm ${s.paused ? 'text-gray-500 line-through' : 'text-amber-300 animate-pulse'}">${formatCountdown(s.remainingSeconds)}</td>
+            <td class="px-4 py-3 text-center flex justify-center gap-1.5">
+                <button onclick="togglePauseSchedule('${s.id}')" class="px-2 py-1 text-[10px] font-bold border rounded-lg ${s.paused ? 'bg-amber-900/40 text-amber-300 border-amber-800' : 'bg-green-950/60 text-green-300 border-green-800'}">
+                    ${s.paused ? '▶️ เริ่ม' : '⏸️ หยุด'}
+                </button>
+                <button onclick="deleteSchedule('${s.id}')" class="px-2 py-1 text-[10px] font-bold bg-red-950/40 text-red-300 border border-red-900 rounded-lg">🗑️</button>
+            </td>
+        </tr>`).join('');
+}
+
+function togglePauseSchedule(id) {
+    const rule = autoSchedules.find(s => s.id === id);
+    if (rule) { rule.paused = !rule.paused; renderSchedules(); saveAndSync(); }
+}
+
+function deleteSchedule(id) {
+    autoSchedules = autoSchedules.filter(s => s.id !== id);
+    renderSchedules(); saveAndSync();
+}
+
+function formatIntervalTime(totalSec) {
+    const min = Math.floor(totalSec / 60), sec = totalSec % 60;
+    if (min > 0 && sec > 0) return `${min} นาที ${sec} วิ`;
+    if (min > 0) return `${min} นาที`;
+    return `${sec} วินาที`;
+}
+function formatCountdown(totalSec) {
+    return `${padZero(Math.floor(totalSec/60))}:${padZero(totalSec%60)}`;
+}
+function padZero(n) { return n < 10 ? '0' + n : n; }
+
+function updateQueueBadge() {
+    const badge = document.getElementById('queueStatusBadge');
+    if (drawQueue.length > 0) {
+        badge.classList.remove('hidden'); badge.classList.add('flex');
+        document.getElementById('queueLengthText').innerText = drawQueue.length;
+    } else {
+        badge.classList.add('hidden'); badge.classList.remove('flex');
+    }
+}
+
+function processDrawQueue() {
+    if (isDrawing || drawQueue.length === 0) return;
+    const modal = document.getElementById('winnerModal');
+    if (!modal.classList.contains('hidden')) closeWinnerModalDirect();
+    const job = drawQueue.shift();
+    updateQueueBadge();
+    executeLuckyDraw(job.prize, job.count);
+}
+
+// ===== FILE UPLOAD =====
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('border-pink-500','bg-green-900/40'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-pink-500','bg-green-900/40'));
+dropzone.addEventListener('drop', e => {
+    e.preventDefault(); dropzone.classList.remove('border-pink-500','bg-green-900/40');
+    if (e.dataTransfer.files.length > 0) handleUploadedFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length > 0) handleUploadedFile(e.target.files[0]); });
+
+function handleUploadedFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    const reader = new FileReader();
+    if (ext === 'csv') {
+        reader.onload = e => processCSV(e.target.result);
+        reader.readAsText(file, 'UTF-8');
+    } else if (ext === 'xlsx' || ext === 'xls') {
+        reader.onload = e => { const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'}); processExcel(wb); };
+        reader.readAsArrayBuffer(file);
+    } else {
+        showAlert('ไฟล์ไม่ถูกต้อง', 'รองรับ .xlsx, .xls, .csv เท่านั้น', '❌');
+    }
+}
+
+function processCSV(text) {
+    try {
+        const list = text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(',')[0].replace(/^["']|["']$/g,'').trim()).filter(Boolean);
+        addParticipantsToSystem(list);
+    } catch(e) { showAlert('ประมวลผลล้มเหลว', 'ไม่สามารถอ่านไฟล์ CSV', '❌'); }
+}
+
+function processExcel(workbook) {
+    try {
+        const ws = workbook.Sheets[workbook.SheetNames[0]];
+        let list = XLSX.utils.sheet_to_json(ws, {header:1}).map(r => String(r[0]||'').trim()).filter(Boolean);
+        if (list.length > 0 && (list[0].includes('ชื่อ') || list[0].toLowerCase().includes('name'))) list.shift();
+        addParticipantsToSystem(list);
+    } catch(e) { showAlert('ประมวลผลล้มเหลว', 'ไม่สามารถอ่านไฟล์ Excel', '❌'); }
+}
+
+function addParticipantsToSystem(nameList) {
+    if (nameList.length === 0) { showAlert('ไม่พบข้อมูล', 'ไม่มีรายชื่อในไฟล์นี้', '❓'); return; }
+    const base = participants.length;
+    nameList.forEach((name, i) => participants.push({ id: Date.now() + i, name }));
+    renderParticipants();
+    saveAndSync();
+    showAlert('นำเข้าสำเร็จ', `เพิ่ม ${nameList.length} รายชื่อ เรียบร้อย`, '🎉');
+}
+
+function importManualData() {
+    const val = document.getElementById('manualInput').value.trim();
+    if (!val) { showAlert('ข้อมูลว่างเปล่า', 'กรุณากรอกรายชื่อก่อน', '✏️'); return; }
+    const list = val.split('\n').map(l => l.trim()).filter(Boolean);
+    addParticipantsToSystem(list);
+    document.getElementById('manualInput').value = '';
+}
+
+function downloadTemplate() {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([['รายชื่อผู้มีสิทธิ์'],['สมชาย มั่งมีศิริ'],['นางสาวดวงใจ ปานประเสริฐ'],['สมศรี รักดี']]);
+    XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อ');
+    XLSX.writeFile(wb, 'Sample_LuckyDraw_Template.xlsx');
+}
+
+function clearAllData() {
+    participants = [];
+    renderParticipants();
+    saveAndSync();
+    showAlert('ล้างข้อมูลเรียบร้อย', 'รายชื่อผู้มีสิทธิ์ถูกลบออกทั้งหมด', '🧹');
+}
+
+function clearWinners() {
+    winners = []; drawRound = 1;
+    renderWinners();
+    saveAndSync();
+    showAlert('เคลียร์ประวัติเรียบร้อย', 'บอร์ดประวัติถูกล้างทั้งหมด', '🧹');
+}
+
+// ===== RENDER =====
+function renderParticipants() {
+    const tbody = document.getElementById('participantList');
+    document.getElementById('participantBadge').innerText = participants.length + ' คน';
+    if (participants.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-8 text-center text-gray-500 italic">กรุณาอัปโหลดไฟล์หรือกรอกข้อมูลด้านบน</td></tr>';
+        document.getElementById('listStatus').innerText = 'ยังไม่มีรายชื่อ';
+        return;
+    }
+    document.getElementById('listStatus').innerText = 'ข้อมูลมีความพร้อม';
+    tbody.innerHTML = participants.map((p, i) => `
+        <tr class="border-b border-green-900/30 hover:bg-green-900/20">
+            <td class="px-4 py-2.5 text-center text-gray-400 font-mono">${i+1}</td>
+            <td class="px-4 py-2.5 font-medium text-gray-200">${escapeHTML(p.name)}</td>
+            <td class="px-4 py-2.5 text-center"><button onclick="removeParticipant(${p.id})" class="text-gray-500 hover:text-red-400 p-1 rounded-md transition-all">🗑️</button></td>
+        </tr>`).join('');
+}
+
+function removeParticipant(id) {
+    participants = participants.filter(p => p.id !== id);
+    renderParticipants(); saveAndSync();
+}
+
+function renderWinners() {
+    const tbody = document.getElementById('winnerList');
+    document.getElementById('winnerBadge').innerText = winners.length + ' คน';
+    if (winners.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-12 text-center text-gray-500 italic">ยังไม่มีใครถูกสุ่มได้รับรางวัล</td></tr>';
+        return;
+    }
+    tbody.innerHTML = winners.map(w => `
+        <tr class="border-b border-green-900/30 hover:bg-yellow-950/20">
+            <td class="px-4 py-2.5 text-center font-bold text-yellow-400 font-mono">#${w.drawRound}</td>
+            <td class="px-4 py-2.5 text-amber-400 font-semibold">${escapeHTML(w.prize)}</td>
+            <td class="px-4 py-2.5 font-bold text-white">${escapeHTML(w.name)}</td>
+            <td class="px-4 py-2.5 text-center text-xs text-gray-400 font-mono">${w.timestamp}</td>
+        </tr>`).join('');
+}
+
+function escapeHTML(str) {
+    return String(str).replace(/[&<>'"]/g, t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t]||t));
+}
+
+// ===== DRAW ENGINE =====
+function startManualDraw() {
+    const prize = document.getElementById('manualPrizeInput').value.trim() || 'รางวัลทั่วไป';
+    const count = parseInt(document.getElementById('manualWinnerCount').value) || 1;
+    executeLuckyDraw(prize, count);
+}
+
+function executeLuckyDraw(prizeName, winnerCount) {
+    if (isDrawing) return;
+    if (participants.length === 0) { showAlert('เกิดข้อผิดพลาด', 'ไม่พบรายชื่อในระบบ กรุณาเพิ่มรายชื่อก่อน', '⚠️'); return; }
+    if (participants.length < winnerCount) { showAlert('จำนวนไม่พอ', `มีรายชื่อ ${participants.length} คน แต่ต้องการ ${winnerCount} คน`, '⚠️'); return; }
+    const removeOnWinVal = document.getElementById('removeOnWin').value === 'true';
+    isDrawing = true;
+    document.getElementById('boardPrizeName').innerText = prizeName;
+    const display = document.getElementById('drawDisplay');
+    let duration = 3000, intervalTime = 60;
+
+    function shuffleDisplay() {
+        const r = Math.floor(Math.random() * participants.length);
+        display.innerText = '💫 ' + participants[r].name + ' 💫';
+        playSound('tick');
+    }
+    function runAnimation() {
+        shuffleDisplay();
+        if (duration > 0) {
+            duration -= intervalTime;
+            if (duration < 1000) { intervalTime += 30; playSound('tension'); }
+            setTimeout(runAnimation, intervalTime);
+        } else {
+            finalizeDraw(winnerCount, prizeName, removeOnWinVal);
+        }
+    }
+    runAnimation();
+}
+
+function finalizeDraw(count, prize, removeAfterWin) {
+    let temp = [...participants], selected = [];
+    for (let i = 0; i < count; i++) {
+        if (temp.length === 0) break;
+        const idx = Math.floor(Math.random() * temp.length);
+        selected.push(temp[idx]);
+        temp.splice(idx, 1);
+    }
+    const now = new Date();
+    const timeStr = padZero(now.getHours()) + ':' + padZero(now.getMinutes()) + ':' + padZero(now.getSeconds());
+    selected.forEach(w => {
+        winners.unshift({ drawRound, prize, name: w.name, timestamp: timeStr });
+        if (removeAfterWin) participants = participants.filter(p => p.name !== w.name);
+    });
+    drawRound++;
+    const display = document.getElementById('drawDisplay');
+    const namesStr = selected.map(w => w.name).join(', ');
+    if (selected.length === 1) {
+        display.innerHTML = `👑 <span class="text-white text-4xl sm:text-5xl font-extrabold">${escapeHTML(selected[0].name)}</span> 👑`;
+    } else {
+        display.innerHTML = `<span class="text-white text-2xl font-extrabold">🎉 ได้รับทั้งหมด ${selected.length} ท่าน</span><div class="text-sm font-normal text-yellow-300 mt-2">${escapeHTML(namesStr)}</div>`;
+    }
+    shootConfetti();
+    playSound('win');
+    renderParticipants();
+    renderWinners();
+    saveAndSync();
+    showWinnerModal(prize, namesStr);
+    isDrawing = false;
+}
+
+function shootConfetti() {
+    confetti({ particleCount:80, angle:60, spread:55, origin:{x:0} });
+    confetti({ particleCount:80, angle:120, spread:55, origin:{x:1} });
+}
+
+function showWinnerModal(prize, names) {
+    document.getElementById('modalPrizeName').innerText = prize;
+    document.getElementById('modalWinnerName').innerText = names;
+    const modal = document.getElementById('winnerModal');
+    const content = document.getElementById('winnerModalContent');
+    modal.classList.remove('hidden');
+    setTimeout(() => { modal.classList.add('opacity-100'); content.classList.remove('scale-95'); content.classList.add('scale-100'); }, 50);
+    document.getElementById('modalAutoCloseText').classList.remove('hidden');
+    const closeSeconds = parseInt(document.getElementById('modalAutoCloseTime').value);
+    let secondsLeft = closeSeconds;
+    document.getElementById('modalCloseSec').innerText = secondsLeft;
+    if (modalCountdownInterval) clearInterval(modalCountdownInterval);
+    modalCountdownInterval = setInterval(() => {
+        secondsLeft--;
+        document.getElementById('modalCloseSec').innerText = secondsLeft;
+        if (secondsLeft <= 0) { clearInterval(modalCountdownInterval); closeWinnerModal(); }
+    }, 1000);
+}
+
+function closeWinnerModal() {
+    const modal = document.getElementById('winnerModal');
+    const content = document.getElementById('winnerModalContent');
+    modal.classList.remove('opacity-100');
+    content.classList.add('scale-95');
+    if (modalCountdownInterval) { clearInterval(modalCountdownInterval); modalCountdownInterval = null; }
+    setTimeout(() => { modal.classList.add('hidden'); processDrawQueue(); }, 200);
+}
+
+function closeWinnerModalDirect() {
+    document.getElementById('winnerModal').classList.add('hidden');
+    if (modalCountdownInterval) { clearInterval(modalCountdownInterval); modalCountdownInterval = null; }
+}
+
+function exportWinners() {
+    if (winners.length === 0) { showAlert('ข้อมูลว่าง', 'ไม่มีประวัติผู้ได้รางวัล', '📂'); return; }
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([['รอบที่','ของรางวัล','ชื่อผู้โชคดี','เวลา'], ...winners.map(w => [`รอบที่ ${w.drawRound}`, w.prize, w.name, w.timestamp])]);
+    XLSX.utils.book_append_sheet(wb, ws, 'ผู้โชคดี');
+    XLSX.writeFile(wb, 'LuckyDraw_Results.xlsx');
+}
+
+// ===== INIT =====
+window.onload = function() {
+    const savedCfg = getSavedConfig();
+    const savedRoom = getSavedRoom();
+
+    if (savedRoom === 'offline' || !savedCfg) {
+        if (savedRoom === 'offline') {
+            document.getElementById('firebaseSetupModal').classList.add('hidden');
+            loadFromLocalStorage();
+            updateSyncStatus(false, 'ออฟไลน์', '-');
+        } else {
+            // Show setup modal (first time)
+        }
+    } else {
+        // Auto-reconnect
+        document.getElementById('firebaseSetupModal').classList.add('hidden');
+        loadFromLocalStorage(); // load immediately from local while firebase connects
+        document.getElementById('fbConfigInput').value = JSON.stringify(savedCfg, null, 2);
+        document.getElementById('roomIdInput').value = savedRoom;
+        initFirebase(savedCfg, savedRoom);
+    }
+
+    renderParticipants();
+    renderWinners();
+    renderSchedules();
+};
+</script>
+</body>
+</html>
