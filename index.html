@@ -391,15 +391,39 @@ function getSavedRoom() {
     return localStorage.getItem('luckydrawpro_room') || 'psru-lucky-draw';
 }
 
+function parseFirebaseConfig(raw) {
+    // 1) Try pure JSON
+    try { return JSON.parse(raw); } catch(e) {}
+    // 2) Extract JS object from SDK snippet (const firebaseConfig = { ... };)
+    try {
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('no object');
+        let s = match[0];
+        // unquoted keys -> quoted keys
+        s = s.replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":');
+        // single-quote values -> double-quote
+        s = s.replace(/:\s*'([^']*)'/g, ': "$1"');
+        // trailing commas
+        s = s.replace(/,\s*([}\]])/g, '$1');
+        return JSON.parse(s);
+    } catch(e) {}
+    return null;
+}
+
 function connectFirebase() {
     const raw = document.getElementById('fbConfigInput').value.trim();
     const roomId = document.getElementById('roomIdInput').value.trim() || 'psru-lucky-draw';
-    let cfg;
-    try {
-        cfg = JSON.parse(raw);
-        if (!cfg.apiKey || !cfg.databaseURL) throw new Error('missing fields');
-    } catch(e) {
-        showAlert('Config ไม่ถูกต้อง', 'กรุณาวาง JSON config ให้ครบถ้วน ต้องมี apiKey และ databaseURL', '❌');
+    const cfg = parseFirebaseConfig(raw);
+    if (!cfg || !cfg.apiKey) {
+        showAlert('Config ไม่ถูกต้อง', 'ไม่พบ apiKey กรุณาตรวจสอบข้อมูลที่วาง\nรองรับทั้ง JSON และ JS SDK snippet', '❌');
+        return;
+    }
+    // Auto-build databaseURL from projectId if not present
+    if (!cfg.databaseURL && cfg.projectId) {
+        cfg.databaseURL = 'https://' + cfg.projectId + '-default-rtdb.firebaseio.com';
+    }
+    if (!cfg.databaseURL) {
+        showAlert('ไม่พบ databaseURL', 'ไม่สามารถสร้าง database URL อัตโนมัติได้\nกรุณาเพิ่ม databaseURL ในรูปแบบ:\nhttps://your-project-default-rtdb.firebaseio.com', '⚠️');
         return;
     }
     localStorage.setItem('luckydrawpro_fbconfig', JSON.stringify(cfg));
